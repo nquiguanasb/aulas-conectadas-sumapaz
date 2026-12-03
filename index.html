@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aulas conectadas Sumapaz</title>
+<meta name="theme-color" content="#2f6b3a">
+<meta name="description" content="Capacitación del personal de Sumapaz, disponible sin internet.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aulas Sumapaz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header class="top">
+  <div class="marca" onclick="if(persona()) ir('inicio')">Aulas conectadas<small>Sumapaz</small></div>
+  <div class="esp"></div>
+  <span class="estado" id="estado"><i></i></span>
+  <div class="who" id="who"></div>
+</header>
+<main id="app"><p style="padding:20px">Cargando…</p></main>
+<noscript><p style="padding:20px">Para usar esta capacitación abre la página con Chrome (Android) o Safari (iPhone).</p></noscript>
+<script src="config.js"></script>
+<script src="contenido.js"></script>
+<script src="comun.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
