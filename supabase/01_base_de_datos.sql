@@ -98,5 +98,5 @@ grant execute on function public.es_admin() to authenticated;
 
 -- 8) Correos de administradores  ← CAMBIA ESTE CORREO (agrega una línea por persona)
 insert into public.admins (email) values
-  ('correo.administrador@compensar.com')
+  ('nquiguanasb@gmail.com')
 on conflict do nothing;
