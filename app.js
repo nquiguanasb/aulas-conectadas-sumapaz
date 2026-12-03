@@ -19,6 +19,20 @@ const fechaLocal = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDa
 const horaLocal = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const barajar = a => { a = a.slice(); for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
 const ult4 = d => String(d).slice(-4);
+const enCola = r => r.estado === 'pendiente';
+/* Mejor calificación por persona y módulo: mayor porcentaje; en empate, la primera que la obtuvo */
+const mejorDe = (doc, modulo) => RES.filter(r => r.doc === doc && r.modulo === modulo).reduce((m, r) => (!m || r.porcentaje > m.porcentaje) ? r : m, null);
+const mejores = lista => { const g = new Map(); lista.forEach(r => { const k = r.doc + '|' + r.modulo, m = g.get(k); if(!m || r.porcentaje > m.porcentaje) g.set(k, r); }); return [...g.values()]; };
+/* Deja en cola solo la mejor calificación de cada persona y módulo, si aún no se ha enviado.
+   Un intento que no supera la mejor no se envía; uno pendiente que fue superado sale de la cola. */
+function normalizarCola(){
+  mejores(RES).forEach(best => {
+    RES.filter(r => r.doc === best.doc && r.modulo === best.modulo).forEach(r => {
+      if(r === best){ if(r.estado !== 'enviado') r.estado = 'pendiente'; }
+      else if(r.estado === 'pendiente' || !r.estado) r.estado = 'no_sube';
+    });
+  });
+}
 let SEL = {vista:'inicio'};
 
 /* ================= Navegación ================= */
@@ -95,7 +109,7 @@ function vRegistro(){
     const nueva = Object.assign({}, prev||{}, d, {autFecha, autVersion: (prev && prev.autVersion) || C.autorizacionVersion});
     PERSONAS = PERSONAS.filter(x => x.doc !== d.doc).concat(nueva);
     // los resultados aún no enviados toman los datos corregidos
-    RES.forEach(r => { if(r.doc === d.doc && r.estado !== 'enviado'){ Object.assign(r, {nom:d.nom, car:d.car, gen:d.gen, con:d.con, col:d.col}); } });
+    RES.forEach(r => { if(r.doc === d.doc && enCola(r)){ Object.assign(r, {nom:d.nom, car:d.car, gen:d.gen, con:d.con, col:d.col}); } });
     guardarRes(); ACTIVA = d.doc; guardarPer(); ir('inicio');
   };
 }
@@ -109,7 +123,7 @@ function vInicio(){
   h += `<h1 style="margin-top:18px">Capacitación 2027</h1><p class="sub">Elige un módulo, lee las tarjetas, haz la actividad y presenta la evaluación de ${NPREG} preguntas. Funciona sin internet.</p><div class="grid">`;
   MODULOS.forEach(m => {
     const rs = mios.filter(r => r.modulo === m.id), ok = rs.some(r => r.aprobado), mejor = rs.length ? Math.max(...rs.map(r => r.porcentaje)) : null;
-    const chip = ok ? `<span class="chip">✔ Aprobado · ${mejor}</span>` : rs.length ? `<span class="chip" style="background:var(--rojo-claro);color:var(--rojo)">Por aprobar · ${mejor}</span>` : `<span class="chip gris">Pendiente</span>`;
+    const chip = ok ? `<span class="chip">✔ Aprobado · mejor ${mejor}</span>` : rs.length ? `<span class="chip" style="background:var(--rojo-claro);color:var(--rojo)">Por aprobar · mejor ${mejor}</span>` : `<span class="chip gris">Pendiente</span>`;
     h += `<button class="card mod" onclick="ir('modulo',{id:'${m.id}',paso:0})"><div class="ico">${m.icono}</div><div><div class="num">Módulo ${m.num}</div><div class="tit">${esc(m.titulo)}</div><span class="chip gris">⏱ ${esc(m.duracion)}</span>${chip}</div></button>`;
   });
   h += `</div><p class="pie">${esc(C.app)} · v${esc(C.version)} · ${esc(DISP)}</p>`;
@@ -196,15 +210,16 @@ function terminar(){
     respuestas: SEL.preg.map((qi,k) => `P${qi+1}=${letras[SEL.resp[k]]}`).join(' '),
     duracionMin: Math.max(1, Math.round((Date.now() - SEL.t0)/60000)), estado: 'pendiente'
   };
-  RES.push(r); const ok = guardarRes();
-  ir('resultado', {id:m.id, rid:r.id, preg:SEL.preg, resp:SEL.resp, guardado:ok});
+  const previa = mejorDe(p.doc, m.id); RES.push(r); normalizarCola(); const ok = guardarRes();
+  ir('resultado', {id:m.id, rid:r.id, preg:SEL.preg, resp:SEL.resp, guardado:ok, previa: previa ? previa.porcentaje : null});
   sincronizar();
 }
 function vResultado(){
   const m = mod(SEL.id), r = RES.find(x => x.id === SEL.rid);
   let h = SEL.guardado ? '' : `<div class="aviso rojo">No se pudo guardar en este celular. Instala la app o descarga tus resultados ahora.</div>`;
   h += `<div class="card" style="text-align:center"><div class="num" style="color:var(--suave)">${esc(r.nom)} · ${esc(m.corto)}</div><div class="res-score ${r.aprobado?'ok':'mal'}">${r.aciertos}/${r.total}</div>
-    <div style="font-size:20px;font-weight:700;color:${r.aprobado?'var(--verde)':'var(--rojo)'}">${r.aprobado?'✔ Aprobado':'Aún no aprueba: repasa y vuelve a intentarlo'}</div><div class="chip gris" style="margin-top:8px">Intento ${r.intento} · ${r.fecha.split('-').reverse().join('/')} ${r.hora}</div><div id="lineaEstado"></div></div>`;
+    <div style="font-size:20px;font-weight:700;color:${r.aprobado?'var(--verde)':'var(--rojo)'}">${r.aprobado?'✔ Aprobado':'Aún no aprueba: repasa y vuelve a intentarlo'}</div><div class="chip gris" style="margin-top:8px">Intento ${r.intento} · ${r.fecha.split('-').reverse().join('/')} ${r.hora}</div>
+    <div class="linea-estado ${r.estado==='no_sube'?'':'ok'}" style="justify-content:center">${SEL.previa === null ? '★ Es tu primera nota en este módulo.' : r.estado === 'no_sube' ? `Tu mejor nota sigue siendo <b>${SEL.previa}</b>. Esta no reemplaza a la anterior.` : `★ ¡Nueva mejor nota! Reemplaza tu nota anterior (${SEL.previa}).`}</div><div id="lineaEstado"></div></div>`;
   h += `<div class="card repaso" style="margin-top:12px"><h2 style="margin-top:0">Repaso de respuestas</h2>`;
   SEL.preg.forEach((qi,k) => { const q = m.preguntas[qi], ok = q.c === SEL.resp[k];
     h += `<div class="it"><div class="q">${ok?'✔':'✖'} ${esc(q.q)}</div>${ok?'':`<div style="color:var(--rojo)">Tu respuesta: ${esc(q.op[SEL.resp[k]])}</div>`}<div style="color:var(--verde)">Correcta: ${esc(q.op[q.c])}</div></div>`; });
@@ -219,15 +234,15 @@ function vMios(){
   let h = `<h1>Mis resultados</h1><p class="sub">${esc(p.nom)} · •••• ${esc(ult4(p.doc))}</p><div id="lineaEstado"></div>`;
   h += `<div class="fila"><button class="btn" id="csvMio" ${mios.length?'':'disabled'}>⬇ Descargar mis resultados (CSV)</button><button class="btn sec" id="envAhora">↻ Enviar pendientes ahora</button></div>`;
   if(!mios.length) h += `<p class="sub" style="margin-top:14px">Aún no has presentado evaluaciones.</p>`;
-  else h += `<div class="tabla-wrap"><table class="datos"><tr><th>Fecha</th><th>Tema</th><th class="n">Nota</th><th>Intento</th><th>Envío</th></tr>` +
-    mios.map(r => `<tr><td>${r.fecha.split('-').reverse().join('/')} ${r.hora}</td><td>${esc(temaDe(r.modulo))}</td><td class="n"><span class="tag ${r.aprobado?'ok':'mal'}">${r.porcentaje}</span></td><td class="n">${r.intento}</td><td>${r.estado==='enviado'?'<span class="tag gris">✔ Enviado</span>':'<span class="tag mal">Pendiente</span>'}</td></tr>`).join('') + `</table></div>`;
+  else h += `<p class="sub" style="margin:10px 0 0">★ = tu mejor nota en ese módulo: es la que se envía y la que cuenta en el reporte. Puedes repetir cualquier evaluación para mejorarla.</p><div class="tabla-wrap"><table class="datos"><tr><th>Fecha</th><th>Tema</th><th class="n">Nota</th><th>Intento</th><th>Envío</th></tr>` +
+    mios.map(r => { const best = mejorDe(r.doc, r.modulo) === r; return `<tr${best?'':' style="color:var(--suave)"'}><td>${r.fecha.split('-').reverse().join('/')} ${r.hora}</td><td>${best?'★ ':''}${esc(temaDe(r.modulo))}</td><td class="n"><span class="tag ${r.aprobado?'ok':'mal'}">${r.porcentaje}</span></td><td class="n">${r.intento}</td><td>${r.estado==='enviado'?'<span class="tag gris">✔ Enviado</span>':r.estado==='pendiente'?'<span class="tag mal">En cola</span>':'<span class="tag gris">No se envía</span>'}</td></tr>`; }).join('') + `</table></div>`;
   h += `<h2>Mis datos</h2><div class="card"><div>${esc(p.nom)}<br><span class="sub">${esc(p.car)} · ${esc(p.gen)} · ${esc(p.con)}<br>${esc(p.col)}</span></div><div class="fila"><button class="btn sec" onclick="ir('registro')">Editar mis datos</button><button class="btn sec" onclick="ACTIVA=null;guardarPer();ir('personas')">Cambiar de persona</button></div></div>`;
   h += `<h2>Opciones de este celular</h2><div class="card"><p class="sub" style="margin-top:0">${PERSONAS.length} persona(s) y ${RES.length} evaluación(es) guardadas en este celular.</p><button class="btn sec" id="csvTodos" ${RES.length?'':'disabled'}>⬇ Resultados de todas las personas (CSV)</button></div>`;
   h += `<div class="fila"><button class="btn sec" onclick="ir('inicio')">← Módulos</button></div>`;
   $('#app').innerHTML = h;
   const nombre = s => `Reporte_asistencia_${s}_${sello()}.csv`;
-  $('#csvMio').onclick = () => entregarArchivo(nombre(p.doc), aCSV(misRes()), 'text/csv;charset=utf-8');
-  $('#csvTodos').onclick = () => entregarArchivo(nombre('celular_' + DISP), aCSV(RES), 'text/csv;charset=utf-8');
+  $('#csvMio').onclick = () => entregarArchivo(nombre(p.doc), aCSV(mejores(misRes())), 'text/csv;charset=utf-8');
+  $('#csvTodos').onclick = () => entregarArchivo(nombre('celular_' + DISP), aCSV(mejores(RES)), 'text/csv;charset=utf-8');
   $('#envAhora').onclick = () => { llaveRevisada = false; sincronizar(true); };
 }
 
@@ -252,7 +267,7 @@ async function filaParaBase(r, llave){
 }
 async function sincronizar(manual){
   if(sincronizando) return;
-  const pend = RES.filter(r => r.estado !== 'enviado');
+  const pend = RES.filter(enCola);
   if(!pend.length){ estadoSync = 'ok'; pintarEstado(); if(manual) alertar('Todo está enviado ✔'); return; }
   if(!navigator.onLine){ estadoSync = 'off'; pintarEstado(); if(manual) alertar('No hay internet. Se enviarán solos cuando haya conexión.'); return; }
   sincronizando = true; estadoSync = 'enviando'; pintarEstado();
@@ -271,8 +286,8 @@ async function sincronizar(manual){
 }
 function vMiosRefrescar(){ const y = window.scrollY; vMios(); pintarEstado(); window.scrollTo(0,y); }
 function pintarEstado(){
-  const pend = RES.filter(r => r.estado !== 'enviado').length;
-  const mp = persona() ? misRes().filter(r => r.estado !== 'enviado').length : pend;
+  const pend = RES.filter(enCola).length;
+  const mp = persona() ? misRes().filter(enCola).length : pend;
   let cls = 'ok', txt = 'Todo enviado', linea = '✔ Tus resultados están enviados a coordinación.';
   if(estadoSync === 'enviando'){ cls = 'pend'; txt = 'Enviando…'; linea = '⏳ Enviando resultados…'; }
   else if(pend && !navigator.onLine){ cls = 'off'; txt = `${pend} sin enviar`; linea = `📶 Sin internet: ${mp} resultado(s) guardado(s) en el celular. Se enviarán solos cuando haya conexión.`; }
@@ -287,10 +302,11 @@ function pintarEstado(){
 window.addEventListener('online', () => sincronizar());
 window.addEventListener('offline', pintarEstado);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') sincronizar(); });
-setInterval(() => { if(RES.some(r => r.estado !== 'enviado')) sincronizar(); }, 60000);
+setInterval(() => { if(RES.some(enCola)) sincronizar(); }, 60000);
 if('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 $('#who').onclick = () => { if(persona()){ ACTIVA = null; guardarPer(); ir('personas'); } };
+normalizarCola(); guardarRes();
 SEL = {vista: persona() ? 'inicio' : (PERSONAS.length ? 'personas' : 'registro')};
 render();
 sincronizar();

@@ -7,7 +7,7 @@ const API = C.supabaseUrl;
 let SES = null;            // {token, email, exp}
 let PRIV = null;           // llave privada RSA desbloqueada (solo en memoria)
 let DATOS = [];            // registros descifrados
-let F = {col:'', mod:'', desde:'', hasta:''};
+let F = {col:'', mod:'', desde:'', hasta:'', todos:false};
 const ITER = 600000;
 
 try{ const s = JSON.parse(sessionStorage.getItem('acs.admin') || 'null'); if(s && s.exp > Date.now()) SES = s; }catch(e){}
@@ -112,19 +112,23 @@ async function cargar(){
   }
   vPanel();
 }
-const filtrados = () => DATOS.filter(r => (!F.col || r.col === F.col) && (!F.mod || r.modulo === F.mod) && (!F.desde || r.fecha >= F.desde) && (!F.hasta || r.fecha <= F.hasta));
+/* Mejor calificación por persona y módulo (mayor porcentaje; en empate, la primera recibida) */
+function mejoresDe(lista){ const g = new Map(); lista.slice().sort((a,b) => (a.fecha+(a.hora||'')+a.creado).localeCompare(b.fecha+(b.hora||'')+b.creado)).forEach(r => { const k = r.doc + '|' + r.modulo, m = g.get(k); if(!m || r.porcentaje > m.porcentaje) g.set(k, r); }); return [...g.values()]; }
+const filtrados = () => (F.todos ? DATOS : mejoresDe(DATOS)).filter(r => (!F.col || r.col === F.col) && (!F.mod || r.modulo === F.mod) && (!F.desde || r.fecha >= F.desde) && (!F.hasta || r.fecha <= F.hasta));
 function vPanel(){
   const R = filtrados(), cols = [...new Set(DATOS.map(r => r.col))].sort();
   const personas = new Set(R.map(r => r.doc)).size, aprob = R.filter(r => r.aprobado).length;
   const ultima = DATOS.length ? DATOS.map(r => r.creado).sort().at(-1) : null;
-  let h = `<h1>Resultados de la capacitación</h1><p class="sub">${DATOS.length} evaluaciones en la base${ultima ? ` · última recibida: ${new Date(ultima).toLocaleString('es-CO')}` : ''} · sesión: ${esc(SES.email||'')}</p>`;
+  const enviosExtra = DATOS.length - mejoresDe(DATOS).length;
+  let h = `<h1>Resultados de la capacitación</h1><p class="sub">${mejoresDe(DATOS).length} calificaciones (la mejor de cada persona por módulo)${enviosExtra ? ` · ${enviosExtra} envío(s) anteriores superados` : ''}${ultima ? ` · última recibida: ${new Date(ultima).toLocaleString('es-CO')}` : ''} · sesión: ${esc(SES.email||'')}</p>`;
   h += `<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
     <div><label class="campo" for="fc">Colegio</label><select id="fc"><option value="">Todos (${cols.length})</option>${cols.map(c => `<option value="${esc(c)}" ${c===F.col?'selected':''}>${esc(colCorto(c))}</option>`).join('')}</select></div>
     <div><label class="campo" for="fm">Módulo</label><select id="fm"><option value="">Todos</option>${MODULOS.map(m => `<option value="${m.id}" ${m.id===F.mod?'selected':''}>M${m.num}. ${esc(m.corto)}</option>`).join('')}</select></div>
     <div><label class="campo" for="fd">Desde</label><input type="date" id="fd" value="${F.desde}" style="width:100%;padding:11px;border:1px solid var(--borde);border-radius:10px"></div>
     <div><label class="campo" for="fh">Hasta</label><input type="date" id="fh" value="${F.hasta}" style="width:100%;padding:11px;border:1px solid var(--borde);border-radius:10px"></div></div>
-    <div class="fila"><button class="btn" id="csv" ${R.length?'':'disabled'}>⬇ Descargar reporte CSV (${R.length})</button><button class="btn sec" id="rec">↻ Actualizar</button>${F.col||F.mod||F.desde||F.hasta?'<button class="btn sec" id="lim">Quitar filtros</button>':''}</div></div>`;
-  h += `<div class="kpis" style="margin-top:12px"><div class="kpi"><b>${R.length}</b><span>evaluaciones</span></div><div class="kpi"><b>${personas}</b><span>personas</span></div><div class="kpi"><b>${R.length?Math.round(aprob/R.length*100):0} %</b><span>evaluaciones aprobadas</span></div><div class="kpi"><b>${new Set(R.map(r=>r.col)).size}</b><span>colegios</span></div></div>`;
+    <div class="fila"><button class="btn" id="csv" ${R.length?'':'disabled'}>⬇ Descargar reporte CSV (${R.length})</button><button class="btn sec" id="rec">↻ Actualizar</button>${F.col||F.mod||F.desde||F.hasta?'<button class="btn sec" id="lim">Quitar filtros</button>':''}</div>
+    <label class="check" style="font-weight:400"><input type="checkbox" id="ftod" ${F.todos?'checked':''}> <span>Incluir también las notas anteriores que fueron superadas (por defecto solo cuenta la mejor de cada persona por módulo)</span></label></div>`;
+  h += `<div class="kpis" style="margin-top:12px"><div class="kpi"><b>${R.length}</b><span>calificaciones</span></div><div class="kpi"><b>${personas}</b><span>personas</span></div><div class="kpi"><b>${R.length?Math.round(aprob/R.length*100):0} %</b><span>evaluaciones aprobadas</span></div><div class="kpi"><b>${new Set(R.map(r=>r.col)).size}</b><span>colegios</span></div></div>`;
   h += `<h2>Personas que aprobaron, por colegio y módulo</h2>` + matriz(R);
   h += `<h2>Personas que necesitan refuerzo</h2>` + refuerzos(R);
   h += `<h2>Registros</h2>` + tabla(R);
@@ -133,7 +137,8 @@ function vPanel(){
   $('#fm').onchange = e => { F.mod = e.target.value; vPanel(); };
   $('#fd').onchange = e => { F.desde = e.target.value; vPanel(); };
   $('#fh').onchange = e => { F.hasta = e.target.value; vPanel(); };
-  if($('#lim')) $('#lim').onclick = () => { F = {col:'', mod:'', desde:'', hasta:''}; vPanel(); };
+  if($('#lim')) $('#lim').onclick = () => { F = {col:'', mod:'', desde:'', hasta:'', todos:F.todos}; vPanel(); };
+  $('#ftod').onchange = e => { F.todos = e.target.checked; vPanel(); };
   $('#rec').onclick = () => cargar().catch(e => alertar(e.message));
   $('#csv').onclick = () => entregarArchivo(`Reporte_asistencia_Sumapaz_${sello()}.csv`, aCSV(R), 'text/csv;charset=utf-8');
 }

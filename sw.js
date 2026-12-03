@@ -1,6 +1,6 @@
 /* Service worker: guarda la app en el celular para que funcione sin internet.
    Cambia VERSION cada vez que publiques cambios para que los celulares se actualicen. */
-const VERSION = 'acs-1.0.0';
+const VERSION = 'acs-1.1.0';
 const ARCHIVOS = ['./', './index.html', './estilos.css', './config.js', './contenido.js', './comun.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

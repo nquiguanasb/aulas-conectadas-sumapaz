@@ -36,6 +36,7 @@ Después funciona sin internet desde el ícono.
 - La primera pantalla pide los datos obligatorios: identificación, nombres completos, cargo, género, tipo de contrato y colegio, más la autorización de tratamiento de datos.
 - Varias personas pueden usar el mismo celular. Al abrir la app se elige quién se va a capacitar.
 - Cada evaluación queda guardada en el celular y se sube sola cuando hay señal: al terminar la evaluación, al abrir la app y cuando vuelve la conexión.
+- **Las evaluaciones se pueden repetir.** Solo se envía la **mejor nota** de cada persona en cada módulo. Un nuevo intento reemplaza a la nota guardada únicamente si la supera; si no hay internet, el nuevo intento queda en cola en lugar del anterior. En empate se conserva la primera. El panel y el CSV muestran solo la mejor nota, con su número de intento; el panel permite ver también las notas anteriores superadas.
 - **La identificación viaja y se guarda cifrada.** Solo el panel de administración, con la frase, la descifra. En pantalla se ve enmascarada (•••• 5149) y en el CSV sale completa.
 - Cada persona puede descargar sus resultados en CSV desde **Mis resultados**.
 - El CSV tiene estas columnas, en este orden: FECHA, MES, AÑO, IDENTIFICACIÓN, NOMBRES COMPLETOS, CARGO, GÉNERO, TIPO DE CONTRATO, COLEGIO, TEMA, CAPACITADOR, N.° INTENTO, EVALUACIÓN FINAL.

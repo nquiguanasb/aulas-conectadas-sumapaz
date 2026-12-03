@@ -3,7 +3,7 @@
    solo permite AGREGAR resultados y leer la llave pública de cifrado. Nunca pongas aquí la clave secreta. */
 window.AULA_CONFIG = {
   app: 'Aulas conectadas Sumapaz',
-  version: '1.0.0',
+  version: '1.1.0',
   supabaseUrl: 'https://ypvghlljkhncrzbstyek.supabase.co',
   supabaseKey: 'sb_publishable_jibuGADrPiFNhAE1ihDwMw_o5DxWCcx',
   capacitador: 'ALEJANDRA CHACÓN',
